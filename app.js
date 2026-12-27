@@ -23,6 +23,8 @@
     if (!base.pathname.endsWith('/')) base.pathname += '/';
   }
   const pieceURL = id => `${base.href}?piece=${encodeURIComponent(id)}`;
+  // The static preview pages have per-piece social metadata and lead to the same ?piece= view.
+  const thumbnail = p => `thumbs/${p.id}.webp`;
   const shareBase = local ? 'https://sd6698735.github.io/veraine-edit/' : base.href;
   const shareURL = id => new URL('p/' + encodeURIComponent(id) + '.html', shareBase).href;
   const storageKey = `veraine.saved.v2:${base.pathname}`;
@@ -93,7 +95,7 @@
     $('#grid').innerHTML = results.slice(0, limit).map((p,i) => `
       <article class="card">
         <a class="card-link" href="${pieceURL(p.id)}" data-piece="${p.id}">
-          <span class="card-frame"><img src="thumbs/${p.id}.webp" loading="${i < 4 ? 'eager' : 'lazy'}" width="1000" height="1000" alt=""></span>
+          <span class="card-frame"><img src="${thumbnail(p)}" loading="${i < 4 ? 'eager' : 'lazy'}" width="560" height="560" alt=""></span>
           <span class="card-name">${p.name}</span>
           <span class="card-meta">${p.metal} <small>${p.id}</small></span>
         </a>
@@ -158,18 +160,22 @@
     list.searchParams.set('edit', items.map(p => p.id).join(','));
     return question + '\n\n' + items.map(p => p.id).join(', ') + '\n' + list.href;
   }
-  function actions(items) {
+  function actions(items, sharePiece = false) {
     const text = encodeURIComponent(inquiry(items));
+    const copyLink = sharePiece
+      ? `<button data-copy="link">${icon('link')}Copy link</button>` : '';
     return `<div class="inquiry">
       <a class="action wa-link" rel="noreferrer" href="https://wa.me/?text=${text}">${icon('whatsapp','wa-icon')}Ask on WhatsApp</a>
       <p>Choose a recipient in WhatsApp, then send.</p>
-      <button data-copy>${icon('copy')}Copy inquiry</button>
+      <div class="copy-buttons"><button data-copy="inquiry">${icon('copy')}Copy inquiry</button>${copyLink}</div>
     </div>`;
   }
 
   async function copyMessage(button) {
     const host = button.closest('.inquiry');
-    const value = new URL(host.querySelector('a').href).searchParams.get('text');
+    const linkOnly = button.dataset.copy === 'link';
+    const value = linkOnly ? shareURL(current.id) : new URL(host.querySelector('a').href).searchParams.get('text');
+    host.querySelector('.manual-copy')?.remove();
     let success = false;
     try {
       await navigator.clipboard.writeText(value);
@@ -179,7 +185,7 @@
       field.readOnly = true;
       field.className = 'sr-only';
       field.value = value;
-      field.setAttribute('aria-label','Inquiry to copy');
+      field.setAttribute('aria-label', linkOnly ? 'Link to copy' : 'Inquiry to copy');
       host.append(field);
       field.focus({preventScroll:true});
       field.select();
@@ -188,13 +194,13 @@
       if (!success) {
         field.className = 'manual-copy';
         field.scrollIntoView({block:'nearest'});
-        showNotice('Select the message and copy it');
+        showNotice('Select the text and copy it');
         return;
       }
       field.remove();
       button.focus({preventScroll:true});
     }
-    if (success) showNotice('Inquiry copied');
+    if (success) showNotice(linkOnly ? 'Piece link copied' : 'Inquiry copied');
   }
 
   function renderPanel(view) {
@@ -217,7 +223,7 @@
     if (items.length) {
       body.innerHTML = `<div class="saved-list">${items.map(p => `
         <div class="line-item">
-          <a href="${pieceURL(p.id)}" data-piece="${p.id}"><img src="thumbs/${p.id}.webp" width="80" height="80" alt="">
+          <a href="${pieceURL(p.id)}" data-piece="${p.id}"><img src="${thumbnail(p)}" width="80" height="80" alt="">
             <div>${p.name}<small>${p.metal} · ${p.id}</small></div>
           </a>
           <button class="icon-button" data-remove="${p.id}" aria-label="Remove ${p.name}">${icon('close')}</button>
@@ -257,7 +263,7 @@
     $('#piece-ref').textContent = `${piece.category}  /  ${piece.id}`;
     $('#specs').innerHTML = [piece.metal, piece.stone].filter(Boolean).map(t => `<span>${t}</span>`).join('');
     $('#save-detail').dataset.save = piece.id;
-    $('#single-actions').innerHTML = actions([piece]);
+    $('#single-actions').innerHTML = actions([piece], true);
     $('#thumbnails').innerHTML = piece.images.map((src,i) => `
       <button data-slide="${i}" aria-label="Photo ${i + 1}"><img src="${src}" alt=""></button>`).join('');
     setPhoto(0);
